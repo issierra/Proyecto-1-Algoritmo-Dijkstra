@@ -3,51 +3,44 @@
 # Fecha: 15 de noviembre de 2026
 # Descripción: App web para ver la red, registrar tramos y calcular rutas.
 
-import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-from grafo import Grafo
+from db_handler import (ErrorArchivoInvalido, ErrorBaseDatos, carga_grafo,
+                        inicializa_bd, lee_tabla_conexiones)
+from grafos import Grafo, formatea_peso
 from mapa import ALTO_MAPA, crea_svg_mapa
-from io_handler import (RUTA_CSV, cargar_grafo, convierte_peso,
-                        formatea_peso, guardar_conexion,
-                        valida_nombre_nodo)
 
 SIMBOLO_INFINITO = "∞"
 SIN_ANTERIOR = "—"
-MENSAJE_SIN_CSV = ("No se encontró nodos.csv. Se creará al registrar "
-                   "la primera conexión.")
 
 
 def carga_estado() -> None:
-    """Carga el grafo desde nodos.csv una sola vez por sesión.
+    """Carga el grafo y la tabla de conexiones una sola vez por sesión.
 
-    El grafo, el número de filas omitidas y un posible aviso de carga se
-    guardan en st.session_state para no volver a leer el disco cuando
+    El grafo, la tabla de la red y un posible aviso de carga se guardan
+    en st.session_state para no consultar la base de datos cada vez que
     el usuario interactúa con la app.
     """
-    # Si el grafo ya está en memoria, no se vuelve a leer el disco
+    # Si el grafo ya está en memoria, no se vuelve a consultar la base
     if "grafo" in st.session_state:
         return
 
     grafo = Grafo()
-    omitidas = 0
+    tabla = None
     aviso = ""
-    if not RUTA_CSV.exists():
-        aviso = MENSAJE_SIN_CSV
-
     try:
-        if RUTA_CSV.exists():
-            # carga_grafo oculta este error; se detecta aquí para avisar
-            RUTA_CSV.read_bytes().decode("utf-8")
-        grafo, omitidas = cargar_grafo(RUTA_CSV)
-    except FileNotFoundError:
-        aviso = MENSAJE_SIN_CSV
-    except (PermissionError, UnicodeDecodeError) as error:
-        aviso = f"No se pudo leer nodos.csv: {error}"
+        inicializa_bd()
+        grafo = carga_grafo()
+        tabla = lee_tabla_conexiones()
+    except ErrorArchivoInvalido as error:
+        aviso = (f"{error}. Restaura una copia de nodos.db o elimínalo "
+                 "para crear una base nueva.")
+    except ErrorBaseDatos as error:
+        aviso = str(error)
 
     st.session_state["grafo"] = grafo
-    st.session_state["omitidas"] = omitidas
+    st.session_state["tabla_red"] = tabla
     st.session_state["aviso_carga"] = aviso
 
 
@@ -231,10 +224,7 @@ def main() -> None:
     grafo = st.session_state["grafo"]
 
     if st.session_state["aviso_carga"]:
-        st.warning(st.session_state["aviso_carga"])
-    if st.session_state["omitidas"]:
-        st.warning(f"Se omitieron {st.session_state['omitidas']} filas "
-                   "de nodos.csv por tener datos inválidos.")
+        st.error(st.session_state["aviso_carga"])
 
     with st.sidebar:
         st.header("Agregar tramo")
