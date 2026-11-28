@@ -80,7 +80,7 @@ def inicializa_bd(ruta: Path = RUTA_BD) -> None:
             f"No se pudo abrir o crear la base de datos: {error}"
         ) from error
     except sqlite3.DatabaseError as error:
-        raise ErrorBaseDatos(
+        raise ErrorArchivoInvalido(
             f"El archivo '{ruta.name}' no es una base de datos "
             f"válida: {error}"
         ) from error
@@ -150,7 +150,7 @@ def guarda_conexion(origen: str, destino: str, peso: float,
         raise ErrorBaseDatos(
             f"No se pudo guardar en la base de datos: {error}") from error
     except sqlite3.DatabaseError as error:
-        raise ErrorBaseDatos(
+        raise ErrorArchivoInvalido(
             f"La base de datos no es válida: {error}") from error
 
 
@@ -173,7 +173,7 @@ def carga_grafo(ruta: Path = RUTA_BD) -> Grafo:
         raise ErrorBaseDatos(
             f"No se pudo leer la base de datos: {error}") from error
     except sqlite3.DatabaseError as error:
-        raise ErrorBaseDatos(
+        raise ErrorArchivoInvalido(
             f"La base de datos no es válida: {error}") from error
 
     grafo = Grafo()
@@ -203,6 +203,10 @@ def lee_tabla_conexiones(ruta: Path = RUTA_BD) -> pd.DataFrame:
     except (pd.errors.DatabaseError, sqlite3.DatabaseError) as error:
         # pandas envuelve el error original de SQLite y añade la consulta
         detalle = error.__cause__ or error
-        raise ErrorBaseDatos(
+        raise ErrorArchivoInvalido(
             f"No se pudo consultar la base de datos: {detalle}") from error
     return tabla.rename(columns=str.capitalize)
+
+
+class ErrorArchivoInvalido(ErrorBaseDatos):
+    """El archivo existe, pero no es una base de datos válida."""
