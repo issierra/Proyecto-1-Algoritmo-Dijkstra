@@ -45,36 +45,18 @@ def carga_estado() -> None:
     st.session_state["aviso_carga"] = aviso
 
 
-def crea_tabla_red(grafo: Grafo) -> pd.DataFrame:
-    """Convierte las conexiones del grafo en una tabla de pandas.
-
-    Args:
-        grafo: Grafo cargado en memoria.
-
-    Returns:
-        DataFrame con las columnas Origen, Destino y Peso.
-    """
-    filas = []
-    for origen in sorted(grafo.nodos):
-        nodo = grafo.nodos[origen]
-        for destino in sorted(nodo.vecinos):
-            # Cada conexión se guarda en ambos sentidos: se lista una vez
-            if origen < destino:
-                filas.append({"Origen": origen, "Destino": destino,
-                              "Peso": nodo.vecinos[destino]})
-    return pd.DataFrame(filas, columns=["Origen", "Destino", "Peso"])
-
-
 def crea_tabla_dijkstra(distancias: dict[str, float],
-                        anteriores: dict[str, str | None]) -> pd.DataFrame:
-    """Arma la tabla de distancias mínimas y nodos previos.
+                        anteriores: dict[str, str | None]
+                        ) -> list[dict[str, str]]:
+    """Arma las filas de distancias mínimas y nodos previos.
 
     Args:
         distancias: Distancia mínima desde el inicio hasta cada nodo.
         anteriores: Nodo previo de cada nodo en su mejor camino.
 
     Returns:
-        DataFrame con las columnas Nodo, Distancia y Anterior.
+        Lista de diccionarios con las claves Nodo, Distancia y Anterior,
+        lista para mostrarse con st.dataframe.
     """
     filas = []
     for nodo in sorted(distancias):
@@ -84,11 +66,11 @@ def crea_tabla_dijkstra(distancias: dict[str, float],
             distancia = formatea_peso(float(distancias[nodo]))
         filas.append({"Nodo": nodo, "Distancia": distancia,
                       "Anterior": anteriores[nodo] or SIN_ANTERIOR})
-    return pd.DataFrame(filas, columns=["Nodo", "Distancia", "Anterior"])
+    return filas
 
 
-def calcula_ruta(grafo: Grafo, inicio_texto: str,
-                 destino_texto: str) -> None:
+def calcula_ruta(grafo: Grafo, inicio: str | None,
+                 destino: str | None) -> None:
     """Valida los nodos, ejecuta Dijkstra y guarda el resultado.
 
     El resultado queda en st.session_state para que siga visible
@@ -96,17 +78,15 @@ def calcula_ruta(grafo: Grafo, inicio_texto: str,
 
     Args:
         grafo: Grafo cargado en memoria.
-        inicio_texto: Texto escrito para el nodo de inicio.
-        destino_texto: Texto escrito para el nodo de destino.
+        inicio: Nodo de inicio elegido, o None si no eligió ninguno.
+        destino: Nodo de destino elegido, o None si no eligió ninguno.
     """
     # Se descarta el resultado anterior antes de calcular uno nuevo
     st.session_state.pop("ultima_ruta", None)
-    inicio = inicio_texto.strip()
-    destino = destino_texto.strip()
 
     try:
         if not inicio or not destino:
-            raise ValueError("Escribe el nodo de inicio y el de destino.")
+            raise ValueError("Elige el nodo de inicio y el de destino.")
         distancia, camino = grafo.dijkstra(inicio, destino)
         distancias, anteriores = grafo.calcular_distancias(inicio)
     except ValueError as error:
@@ -219,10 +199,9 @@ def main() -> None:
     """Dibuja la interfaz completa de la aplicación."""
     st.set_page_config(page_title="Rutas más cortas", layout="wide")
     st.title("Algoritmo de Dijkstra: Calculando la ruta más corta")
-    st.caption("Dijkstra sobre la red guardada en nodos.csv.")
+    st.caption("Dijkstra sobre la red guardada en nodos.db.")
 
     carga_estado()
-    grafo = st.session_state["grafo"]
 
     if st.session_state["aviso_carga"]:
         st.error(st.session_state["aviso_carga"])
@@ -237,6 +216,10 @@ def main() -> None:
         if st.button("Guardar conexión", key="boton_registro"):
             registra_conexion(origen_nuevo, destino_nuevo, peso_nuevo)
 
+    # Se lee después de la barra lateral: registra_conexion pudo
+    # reemplazar el grafo guardado en session_state
+    grafo = st.session_state["grafo"]
+
     tab_ruta, tab_red = st.tabs(["Ruta más corta", "Red actual"])
 
     with tab_ruta:
@@ -249,10 +232,12 @@ def main() -> None:
             else:
                 st.info("La red está vacía. Registra una conexión primero.")
             columna_inicio, columna_destino = st.columns(2)
-            inicio = columna_inicio.text_input("Nodo de inicio",
-                                               key="inicio_ruta")
-            destino = columna_destino.text_input("Nodo de destino",
-                                                 key="destino_ruta")
+            inicio = columna_inicio.selectbox(
+                "Nodo de inicio", sorted(grafo.nodos), index=None,
+                placeholder="Elige un nodo", key="inicio_ruta")
+            destino = columna_destino.selectbox(
+                "Nodo de destino", sorted(grafo.nodos), index=None,
+                placeholder="Elige un nodo", key="destino_ruta")
             if st.button("Calcular ruta", key="boton_ruta"):
                 calcula_ruta(grafo, inicio, destino)
             muestra_ruta(grafo)
@@ -264,9 +249,10 @@ def main() -> None:
     # Esta pestaña se dibuja al final para reflejar conexiones recién
     # guardadas en la misma ejecución
     with tab_red:
-        tabla = crea_tabla_red(grafo)
-        st.caption(f"{len(grafo.nodos)} nodos y {len(tabla)} conexiones.")
-        st.dataframe(tabla, hide_index=True)
+        tabla = st.session_state["tabla_red"]
+        if tabla is not None:
+            st.caption(f"{len(grafo.nodos)} nodos y {len(tabla)} conexiones.")
+            st.dataframe(tabla, hide_index=True)
 
 
 if __name__ == "__main__":
