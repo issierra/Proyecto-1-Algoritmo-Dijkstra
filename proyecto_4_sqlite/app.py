@@ -7,7 +7,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from db_handler import (ErrorArchivoInvalido, ErrorBaseDatos, carga_grafo,
-                        inicializa_bd, lee_tabla_conexiones)
+                        guarda_conexion, inicializa_bd,
+                        lee_tabla_conexiones)
 from grafos import Grafo, formatea_peso
 from mapa import ALTO_MAPA, crea_svg_mapa
 
@@ -179,39 +180,39 @@ def muestra_mapa(grafo: Grafo) -> None:
 
 
 def registra_conexion(origen_texto: str, destino_texto: str,
-                      peso_texto: str) -> None:
-    """Valida una conexión nueva, la guarda en el CSV y en memoria.
+                      peso: float | None) -> None:
+    """Valida y guarda una conexión nueva en la base de datos.
+
+    Después de guardar, vuelve a leer la base para que la memoria
+    (st.session_state) quede sincronizada con ella.
 
     Args:
         origen_texto: Texto escrito para el nodo de origen.
         destino_texto: Texto escrito para el nodo de destino.
-        peso_texto: Texto escrito para el peso de la conexión.
+        peso: Peso del campo numérico, o None si está vacío.
     """
     origen = origen_texto.strip()
     destino = destino_texto.strip()
+    if peso is None:
+        st.warning("Escribe el peso de la conexión.")
+        return
 
     try:
-        valida_nombre_nodo(origen)
-        valida_nombre_nodo(destino)
-        if origen == destino:
-            raise ValueError("El origen y el destino deben ser distintos.")
-        peso = convierte_peso(peso_texto)
+        guarda_conexion(origen, destino, peso)
+        # La base cambió: se vuelve a leer para sincronizar la memoria
+        st.session_state["grafo"] = carga_grafo()
+        st.session_state["tabla_red"] = lee_tabla_conexiones()
     except ValueError as error:
+        st.warning(str(error))
+        return
+    except ErrorBaseDatos as error:
         st.error(str(error))
         return
 
-    try:
-        guardar_conexion(origen, destino, peso)
-    except OSError as error:
-        st.error(f"No se pudo guardar en nodos.csv: {error}")
-        return
-
-    # Solo se actualiza la memoria si el guardado en disco tuvo éxito
-    st.session_state["grafo"].agregar_conexion(origen, destino, peso)
     # Una conexión nueva puede cambiar la ruta: se descarta la guardada
     st.session_state.pop("ultima_ruta", None)
     st.success(f"Conexión {origen} - {destino} (peso "
-               f"{formatea_peso(peso)}) guardada en nodos.csv.")
+               f"{formatea_peso(peso)}) guardada en nodos.db.")
 
 
 def main() -> None:
@@ -230,8 +231,9 @@ def main() -> None:
         st.header("Agregar tramo")
         origen_nuevo = st.text_input("Nodo origen", key="origen_nuevo")
         destino_nuevo = st.text_input("Nodo destino", key="destino_nuevo")
-        peso_nuevo = st.text_input("Peso (número mayor que 0)",
-                                   key="peso_nuevo")
+        peso_nuevo = st.number_input("Peso (mayor que 0)", min_value=0.01,
+                                     value=None, step=0.5, format="%g",
+                                     placeholder="Ej. 4.5", key="peso_nuevo")
         if st.button("Guardar conexión", key="boton_registro"):
             registra_conexion(origen_nuevo, destino_nuevo, peso_nuevo)
 
