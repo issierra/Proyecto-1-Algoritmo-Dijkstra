@@ -1,7 +1,7 @@
-# Título: Interfaz web de rutas más cortas con Streamlit
+# Título: Interfaz web de rutas más cortas con SQLite
 # Nombre: Elias Israel Sierra Rangel
-# Fecha: 15 de noviembre de 2026
-# Descripción: App web para ver la red, registrar tramos y calcular rutas.
+# Fecha: 28 de noviembre de 2026
+# Descripción: App web con SQLite para ver la red, registrar tramos y rutas.
 
 import streamlit as st
 import streamlit.components.v1 as components
