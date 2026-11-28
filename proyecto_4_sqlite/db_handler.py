@@ -3,6 +3,7 @@
 # Fecha: 28 de noviembre de 2026
 # Descripción: Maneja la base de datos nodos.db con sqlite3.
 
+import math
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -71,3 +72,71 @@ def inicializa_bd(ruta: Path = RUTA_BD) -> None:
             f"El archivo '{ruta.name}' no es una base de datos "
             f"válida: {error}"
         ) from error
+
+
+def obtiene_id_nodo(conexion: sqlite3.Connection, nombre: str) -> int:
+    """Devuelve el id de un nodo, creándolo si todavía no existe.
+
+    Args:
+        conexion: Conexión abierta a la base de datos.
+        nombre: Nombre del nodo, ya limpio y no vacío.
+
+    Returns:
+        Valor de id_nodo del nodo en la tabla nodos.
+    """
+    fila = conexion.execute(
+        "SELECT id_nodo FROM nodos WHERE nombre = ?", (nombre,)).fetchone()
+    if fila is not None:
+        return fila[0]
+    cursor = conexion.execute(
+        "INSERT INTO nodos (nombre) VALUES (?)", (nombre,))
+    return cursor.lastrowid
+
+
+def guarda_conexion(origen: str, destino: str, peso: float,
+                    ruta: Path = RUTA_BD) -> None:
+    """Valida y guarda una conexión; si ya existía, actualiza su peso.
+
+    La red no es dirigida, así que el tramo A-B y el B-A son el mismo. Se
+    guarda siempre con los nombres en orden alfabético para no duplicarlo.
+
+    Args:
+        origen: Nombre del nodo de origen.
+        destino: Nombre del nodo de destino.
+        peso: Peso de la conexión, mayor que 0.
+        ruta: Ruta del archivo de la base de datos.
+
+    Raises:
+        ValueError: Si los datos no son válidos o la base los rechaza.
+        ErrorBaseDatos: Si no se puede escribir en la base de datos.
+    """
+    origen = origen.strip()
+    destino = destino.strip()
+    if not origen or not destino:
+        raise ValueError("Escribe el nodo de origen y el de destino.")
+    if origen == destino:
+        raise ValueError("El origen y el destino deben ser distintos.")
+    if not math.isfinite(peso) or peso <= 0:
+        raise ValueError("El peso debe ser un número mayor que 0.")
+    origen, destino = sorted((origen, destino))
+
+    try:
+        # El segundo "conexion" confirma los cambios o los deshace si falla
+        with closing(conectar(ruta)) as conexion, conexion:
+            id_origen = obtiene_id_nodo(conexion, origen)
+            id_destino = obtiene_id_nodo(conexion, destino)
+            conexion.execute(
+                "INSERT INTO conexiones (id_origen, id_destino, peso) "
+                "VALUES (?, ?, ?) "
+                "ON CONFLICT(id_origen, id_destino) "
+                "DO UPDATE SET peso = excluded.peso",
+                (id_origen, id_destino, peso))
+    except sqlite3.IntegrityError as error:
+        raise ValueError(
+            f"La base de datos rechazó la conexión: {error}") from error
+    except sqlite3.OperationalError as error:
+        raise ErrorBaseDatos(
+            f"No se pudo guardar en la base de datos: {error}") from error
+    except sqlite3.DatabaseError as error:
+        raise ErrorBaseDatos(
+            f"La base de datos no es válida: {error}") from error
