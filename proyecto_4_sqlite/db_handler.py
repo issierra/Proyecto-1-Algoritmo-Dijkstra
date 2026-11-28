@@ -8,6 +8,8 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from grafos import Grafo
+
 RUTA_BD = Path(__file__).parent / "nodos.db"
 
 ESQUEMA = """
@@ -26,6 +28,14 @@ CREATE TABLE IF NOT EXISTS conexiones (
     CHECK(id_origen <> id_destino),
     UNIQUE(id_origen, id_destino)
 );
+"""
+
+CONSULTA_CONEXIONES = """
+SELECT o.nombre AS origen, d.nombre AS destino, c.peso
+FROM conexiones AS c
+JOIN nodos AS o ON o.id_nodo = c.id_origen
+JOIN nodos AS d ON d.id_nodo = c.id_destino
+ORDER BY o.nombre, d.nombre
 """
 
 
@@ -140,3 +150,31 @@ def guarda_conexion(origen: str, destino: str, peso: float,
     except sqlite3.DatabaseError as error:
         raise ErrorBaseDatos(
             f"La base de datos no es válida: {error}") from error
+
+
+def carga_grafo(ruta: Path = RUTA_BD) -> Grafo:
+    """Lee las conexiones con un JOIN y reconstruye el grafo en memoria.
+
+    Args:
+        ruta: Ruta del archivo de la base de datos.
+
+    Returns:
+        Grafo con todos los nodos y conexiones guardados.
+
+    Raises:
+        ErrorBaseDatos: Si no se puede leer la base de datos.
+    """
+    try:
+        with closing(conectar(ruta)) as conexion:
+            filas = conexion.execute(CONSULTA_CONEXIONES).fetchall()
+    except sqlite3.OperationalError as error:
+        raise ErrorBaseDatos(
+            f"No se pudo leer la base de datos: {error}") from error
+    except sqlite3.DatabaseError as error:
+        raise ErrorBaseDatos(
+            f"La base de datos no es válida: {error}") from error
+
+    grafo = Grafo()
+    for origen, destino, peso in filas:
+        grafo.agregar_conexion(origen, destino, peso)
+    return grafo
