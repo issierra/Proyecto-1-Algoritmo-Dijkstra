@@ -87,7 +87,7 @@ class Grafo:
         """Calcula la distancia mínima desde inicio a todos los demás.
 
         Recorre el grafo completo, sin detenerse al llegar a un nodo
-        en particular, para que todas las distancas sean definitivas.
+        en particular, para que todas las distancias sean definitivas.
 
         Args:
             inicio: Nombre del nodo de partida.
@@ -95,11 +95,11 @@ class Grafo:
         Returns:
             Una tupla (distancias, anteriores) donde: distancias guarda el
             costo mínimo hasta cada nodo (inf si no es alcanzable) y
-            anteriores guarda el nodo previo de cada uno en  su mejor camino.
+            anteriores guarda el nodo previo de cada uno en su mejor camino.
 
         Raises:
             KeyError: Si el nodo de inicio no existe en el grafo.
-            """
+        """
         if inicio not in self.nodos:
             raise KeyError(f"El nodo '{inicio}' no existe en el grafo")
 
