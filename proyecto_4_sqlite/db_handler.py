@@ -1,12 +1,14 @@
 # Título: Capa de persistencia con SQLite
 # Nombre: Elias Israel Sierra Rangel
 # Fecha: 28 de noviembre de 2026
-# Descripción: Maneja la base de datos nodos.db con sqlite3.
+# Descripción: Maneja la base de datos nodos.db con sqlite3 y pandas.
 
 import math
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+
+import pandas as pd
 
 from grafos import Grafo
 
@@ -178,3 +180,29 @@ def carga_grafo(ruta: Path = RUTA_BD) -> Grafo:
     for origen, destino, peso in filas:
         grafo.agregar_conexion(origen, destino, peso)
     return grafo
+
+
+def lee_tabla_conexiones(ruta: Path = RUTA_BD) -> pd.DataFrame:
+    """Consulta las conexiones con un JOIN y las devuelve como tabla.
+
+    Args:
+        ruta: Ruta del archivo de la base de datos.
+
+    Returns:
+        DataFrame con las columnas Origen, Destino y Peso.
+
+    Raises:
+        ErrorBaseDatos: Si no se puede leer la base de datos.
+    """
+    try:
+        with closing(conectar(ruta)) as conexion:
+            tabla = pd.read_sql_query(CONSULTA_CONEXIONES, conexion)
+    except sqlite3.OperationalError as error:
+        raise ErrorBaseDatos(
+            f"No se pudo abrir la base de datos: {error}") from error
+    except (pd.errors.DatabaseError, sqlite3.DatabaseError) as error:
+        # pandas envuelve el error original de SQLite y añade la consulta
+        detalle = error.__cause__ or error
+        raise ErrorBaseDatos(
+            f"No se pudo consultar la base de datos: {detalle}") from error
+    return tabla.rename(columns=str.capitalize)
