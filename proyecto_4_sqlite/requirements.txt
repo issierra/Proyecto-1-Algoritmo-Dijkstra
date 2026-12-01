@@ -6,5 +6,3 @@ pandas==2.2.3
 
 # Herramienta de desarrollo: revisa que el código cumpla el estilo PEP 8
 flake8==7.5.0
-
-
